@@ -53,7 +53,7 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 <button data-mode="swap"><span class="circle"><i data-lucide="arrow-left-right">⇄</i></span>Обменять</button>
 </div>
 </section>
-<div class="line"><h2>Активы</h2><span class="sub">Курс в ₽ · 24 ч</span></div>
+<div class="line"><h2>Активы</h2><span class="sub">Курс в $ · 24 ч</span></div>
 <section class="panel" id="assets"></section>
 <button id="market" class="sub" style="margin:10px auto 0;min-height:30px">Загружаем курсы…</button>
 <div class="line"><h2>Операции</h2><button id="more" class="link">Все</button></div>
@@ -69,22 +69,24 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const coins=['₽','USDT','TON','BTC'], names=['Рубль','USDT','TON','Bitcoin'];
-let rates=[1,NaN,NaN,NaN];
-const digits=[2,6,6,8];
-const colors=['#7868ef','#20b38e','#129ced','#ff9418'];
-const logos=['₽','<path fill="white" d="M4 4h16v4h-6v8h-4V8H4zM10 16h4v6h-4z"/><ellipse cx="12" cy="13" rx="11" ry="2.5" fill="none" stroke="white"/>','<path d="M3 4h18q2 0 1 2L13 21q-1 1-2 0L2 6Q1 4 3 4M12 4v17" stroke="white" stroke-width="2" fill="none"/>','₿'];
+const coins=['₽','USDT','TON','BTC','$'], names=['Рубль','USDT','TON','Bitcoin','Доллар США'];
+// Keep original asset IDs for existing balances and transaction history.
+const USD=4, order=[USD,1,2,3,0];
+let rates=[NaN,NaN,NaN,NaN,1];
+const digits=[2,6,6,8,2];
+const colors=['#7868ef','#20b38e','#129ced','#ff9418','#269d68'];
+const logos=['₽','<path fill="white" d="M4 4h16v4h-6v8h-4V8H4zM10 16h4v6h-4z"/><ellipse cx="12" cy="13" rx="11" ry="2.5" fill="none" stroke="white"/>','<path d="M3 4h18q2 0 1 2L13 21q-1 1-2 0L2 6Q1 4 3 4M12 4v17" stroke="white" stroke-width="2" fill="none"/>','₿','$'];
 
-const quoteKey='TgDemoWallet:quotes:1';
+const quoteKey='TgDemoWallet:quotes:usd:1';
 const ids=['tether','the-open-network','bitcoin'];
 let quote,busy=false,offline=false;
 const validPrice=n=>Number.isFinite(n)&&n>0;
 function applyQuote(q){
   if(!q||!['CoinGecko','Coinbase'].includes(q.source)||!validPrice(q.time)||q.time>Date.now()+300000||
-    q.items?.length!==3||!q.items.every(a=>validPrice(a.price)))throw Error('Invalid quote');
+    !validPrice(q.rub)||q.items?.length!==3||!q.items.every(a=>validPrice(a.price)))throw Error('Invalid quote');
   if(quote&&quote.time>q.time)return;
   quote=q;
-  rates=[1,...q.items.map(a=>a.price)];
+  rates=[q.rub,...q.items.map(a=>a.price),1];
 }
 async function request(url){
   const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8500);
@@ -100,18 +102,22 @@ async function refresh(){
   $('market').textContent='Обновляем курсы…';
   try{
     try{
-      const data=await request('https://api.coingecko.com/api/v3/coins/markets?vs_currency=rub&ids=tether,the-open-network,bitcoin&sparkline=true');
+      const [data,fx]=await Promise.all([
+        request('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=tether,the-open-network,bitcoin&sparkline=true'),
+        request('https://api.coingecko.com/api/v3/exchange_rates')
+      ]);
+      const rub=fx.rates.usd.value/fx.rates.rub.value;
       const rows=ids.map(id=>data.find(a=>a.id===id));
       const time=Math.min(...rows.map(a=>Date.parse(a.last_updated)));
       if(Date.now()-time>900000)throw Error('Stale');
-      applyQuote({time,source:'CoinGecko',items:rows.map(a=>({
+      applyQuote({time,rub,source:'CoinGecko',items:rows.map(a=>({
         price:a.current_price,change:a.price_change_percentage_24h,
         chart:a.sparkline_in_7d?.price?.slice(-24)
       }))});
     }catch{
-      const {data}=await request('https://api.coinbase.com/v2/exchange-rates?currency=RUB');
-      if(data.currency!=='RUB')throw Error('Currency');
-      applyQuote({time:Date.now(),source:'Coinbase',items:coins.slice(1).map(c=>({price:1/Number(data.rates[c])}))});
+      const {data}=await request('https://api.coinbase.com/v2/exchange-rates?currency=USD');
+      if(data.currency!=='USD')throw Error('Currency');
+      applyQuote({time:Date.now(),source:'Coinbase',rub:1/Number(data.rates.RUB),items:coins.slice(1,4).map(c=>({price:1/Number(data.rates[c])}))});
     }
     offline=false;
     try{localStorage.setItem(quoteKey,JSON.stringify(quote))}catch{}
@@ -128,16 +134,17 @@ function marketStatus(){
     (quote.items.some(a=>a.chart?.length)?' · Графики в USD':'');
 }
 function priceLabel(i){
-  if(!i)return '<small>Базовая валюта</small>';
+  if(i===USD)return '<small>Базовая валюта</small>';
+  if(i===0)return quote?'<small>$'+fmt(rates[0],5)+'</small>':'<small>—</small>';
   const a=quote?.items[i-1];
   if(!a)return '<small>—</small>';
   const change=Number.isFinite(a.change)?'<small class="'+(a.change<0?'negative':'positive')+'">'+(a.change>0?'+':'')+fmt(a.change,2,2)+'%</small>':'';
-  return '<small style="white-space:nowrap">'+fmt(a.price,2)+' ₽</small>'+change;
+  return '<small style="white-space:nowrap">$'+fmt(a.price,a.price<2?4:2)+'</small>'+change;
 }
 let state,key,tg,expanded=false,mode,timer;
 function initial(){
   const now=Date.now();
-  return {balances:[52340.5,485,32,.0016],hidden:false,unit:1,log:[
+  return {balances:[52340.5,485,32,.0016,0],hidden:false,unit:1,log:[
     {type:'incoming',who:'Алексей',amount:2500,i:0,time:now-900000},
     {type:'swap',amount:10,i:1,j:2,out:2,time:now-4800000},
     {type:'send',who:'Мария',amount:15,i:1,time:now-86400000},
@@ -147,7 +154,7 @@ function initial(){
 const fmt=(n,d=2,min=0)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:min});
 const sum=()=>state.balances.reduce((s,n,i)=>s+(n?n*rates[i]:0),0);
 const mask=s=>state.hidden?'•••••':s;
-const money=(n,i)=>Number.isFinite(n)?mask(fmt(n,digits[i])+' '+coins[i]):'—';
+const money=(n,i)=>Number.isFinite(n)?mask(i===USD?'$'+fmt(n,2,2):fmt(n,digits[i])+' '+coins[i]):'—';
 const escapeText=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function toast(s){clearTimeout(timer);$('notice').textContent=s;timer=setTimeout(()=>$('notice').textContent='',3200)}
 function save(){
@@ -165,14 +172,14 @@ function spark(i){
 function render(){
   $('eye').innerHTML=state.hidden?'<i data-lucide="eye-off">◌</i>':'<i data-lucide="eye">◉</i>';
   $('eye').ariaLabel=state.hidden?'Показать суммы':'Скрыть суммы';
-  $('total').textContent=Number.isFinite(sum())?mask(fmt(sum(),2,2)+' ₽'):'— ₽';
+  $('total').textContent=money(sum(),USD);
   $('total').style.fontSize='';
   for(let size=40;$('total').scrollWidth>$('total').parentElement.clientWidth-20 && size>=18;size-=2)$('total').style.fontSize=size+'px';
   $('equiv').innerHTML='≈ '+(quote?mask(fmt(sum()/rates[state.unit],2,2)):'—')+' '+coins[state.unit]+' <i data-lucide="chevrons-up-down" width="15" height="15">↕</i>';
-  $('assets').innerHTML=state.balances.map((n,i)=>`
+  $('assets').innerHTML=order.map(i=>`
     <div class="row"><span class="circle coin" style="background:${colors[i]}">${i===1||i===2?'<svg width="26" viewBox="0 0 24 24">'+logos[i]+'</svg>':logos[i]}</span>
     <div class="info"><b>${names[i]}</b>${priceLabel(i)}</div>${spark(i)}
-    <div class="right"><b>${money(n,i)}</b><small>${i?money(n*rates[i],0):'RUB'}</small></div></div>`).join('');
+    <div class="right"><b>${money(state.balances[i],i)}</b><small>${i===USD?'USD':money(state.balances[i]*rates[i],USD)}</small></div></div>`).join('');
   if(!busy)$('market').textContent=marketStatus();
   $('more').hidden=state.log.length<=3;
   $('more').textContent=expanded?'Свернуть':'Все ('+state.log.length+')';
@@ -187,7 +194,7 @@ function render(){
   window.lucide?.createIcons();
 }
 const titles={add:'Пополнить',send:'Отправить',swap:'Обменять',set:'Задать баланс',incoming:'Добавить перевод'};
-const options=skip=>coins.map((c,i)=>i===skip?'':`<option value="${i}">${names[i]} · ${c}</option>`).join('');
+const options=skip=>order.map(i=>i===skip?'':`<option value="${i}">${names[i]} · ${coins[i]}</option>`).join('');
 function openMode(m){
   mode=m;
   const admin=m==='set'||m==='incoming',person=m==='send'||m==='incoming';
@@ -195,8 +202,8 @@ function openMode(m){
   $('form').innerHTML=(admin?`<div class="tabs"><button type="button" data-mode="set" class="${m==='set'?'active':''}">Баланс</button><button type="button" data-mode="incoming" class="${person?'active':''}">Входящий</button></div>`:'')+
     (person?`<label>Имя ${m==='send'?'получателя':'отправителя'}<input id="who" maxlength="60" required placeholder="Имя игрока"></label>`:'')+
     (m==='set'?'':'<label>Валюта<select id="from">'+options()+'</select></label>')+
-    `<label>${m==='set'?'Новый общий баланс в рублях':'Сумма'}<input id="amount" required inputmode="decimal" placeholder="0,00"></label>`+
-    (m==='swap'?'<label>Получить<select id="to">'+options(0)+'</select></label>':'')+
+    `<label>${m==='set'?'Новый общий баланс в долларах США':'Сумма'}<input id="amount" required inputmode="decimal" placeholder="0,00"></label>`+
+    (m==='swap'?'<label>Получить<select id="to">'+options(USD)+'</select></label>':'')+
     (person?'<label>Комментарий<input id="note" maxlength="180" placeholder="Необязательно"></label>':'')+
     '<div id="hint" class="sub"></div><div id="error" role="alert"></div><button class="primary">'+titles[m]+'</button>';
   if($('from'))$('from').onchange=()=>{if($('to'))$('to').innerHTML=options(+$('from').value);preview()};
@@ -208,7 +215,7 @@ const round=(n,i)=>Number(n.toFixed(digits[i]));
 function preview(){
   const i=Number($('from')?.value||0),j=Number($('to')?.value||0);
   $('error').textContent='';
-  $('hint').textContent=mode==='set'?'Сумма будет записана в рублях. Остатки всех криптовалют обнулятся.':
+  $('hint').textContent=mode==='set'?'Сумма будет записана в USD. Остатки рублей и криптовалют обнулятся.':
     mode==='swap'?!quote?'Для обмена нужны курсы. Обновите их в разделе «Активы».':(offline?'Сохранённый курс · ':'')+'1 '+coins[i]+' ≈ '+fmt(rates[i]/rates[j],8)+' '+coins[j]+' · Доступно '+money(state.balances[i],i)+' · Получите '+money(round((Number(readAmount())||0)*rates[i]/rates[j],j),j):
     mode==='send'?'Доступно '+money(state.balances[i],i):'';
 }
@@ -223,7 +230,7 @@ $('form').onsubmit=e=>{
   if(!/^\d+(\.\d+)?$/.test(raw)||!Number.isFinite(amount)||(!amount&&mode!=='set'))return fail('Проверьте сумму');
   if(round(amount,i)!==amount)return fail('Допустимо знаков после запятой — '+digits[i]);
   const next=state.balances.slice(),t={type:mode,i,amount,who,note,time:Date.now()};
-  if(mode==='set')next.splice(0,4,amount,0,0,0);
+  if(mode==='set')next.splice(0,5,0,0,0,0,amount);
   else if(mode==='send'||mode==='swap'){
     if(amount>next[i])return fail('Недостаточно игровых средств');
     next[i]=round(next[i]-amount,i);
@@ -233,7 +240,7 @@ $('form').onsubmit=e=>{
       next[j]=round(next[j]+t.out,j);
     }
   }else next[i]=round(next[i]+amount,i);
-  if(next.some(n=>n>9e12)||next.reduce((s,n,k)=>s+(n?n*rates[k]:0),0)>9e12)return fail('Максимальный баланс — 9 трлн ₽');
+  if(next.some(n=>n>9e12)||next.reduce((s,n,k)=>s+(n?n*rates[k]:0),0)>9e12)return fail('Максимальный баланс — 9 трлн $');
   state.balances=next;
   if(mode!=='set')state.log.unshift(t);
   $('sheet').close();toast(mode==='set'?'Баланс обновлён':'Демооперация добавлена');save();render();
@@ -261,6 +268,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   key='TgDemoWallet:v1:'+(user?.id||'guest');
   try{state=JSON.parse(localStorage.getItem(key))}catch{}
   if(!state||!Array.isArray(state.balances)||!Array.isArray(state.log)){state=initial();save()}
+  if(state.balances.length===4){state.balances.push(0);save()}
   $('waves').innerHTML=Array.from({length:32},(_,k)=>`<path d="M-10 ${85+3*k} C120 ${86+5*k} 134 ${315-k} 260 ${214-k} S399 ${62+4*k} 480 ${70+2*k}" fill="none" stroke="#438fff" stroke-width=".8" opacity="${.09+k*.006}"/>`).join('');
   try{applyQuote(JSON.parse(localStorage.getItem(quoteKey)))}catch{}
   render();
