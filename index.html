@@ -25,6 +25,7 @@ small,.sub{display:block;color:#939fb3;font-size:12px;margin-top:4px}.status{col
 h2,.heading{font-size:19px;font-weight:700;letter-spacing:-.03em;margin:0}.line{margin:24px 4px 12px}.link{color:#60aaff;font-size:14px}
 .panel,dialog{background:#131821;border-radius:21px}.panel{padding:0 15px}.row{gap:11px;padding:15px 0;min-height:73px}.row+.row{border-top:1px solid #ffffff0d}.right{text-align:right;margin-left:auto;max-width:48%;overflow-wrap:anywhere}.info{flex:1;min-width:0;overflow-wrap:anywhere}.row b{font-size:14px;font-weight:600}.chart{width:22%;height:36px;flex:none}.positive{color:#43d7a4}.negative{color:#ff7388}.tx{background:#202d40;color:#79b7ff}.comment{white-space:pre-wrap;color:#c0cada}.coin{font-size:24px;font-weight:700}
 footer{text-align:center;font-size:12px;color:#909caf;margin-top:20px}
+footer .status{display:block;margin-top:8px}
 dialog{width:min(100%,490px);padding:20px 20px calc(24px + env(safe-area-inset-bottom));margin:auto auto 0;border:1px solid #ffffff12;border-radius:26px 26px 0 0;color:inherit;max-height:90dvh}
 dialog::backdrop{background:#03060bc9;backdrop-filter:blur(5px)}dialog .line{margin:0 0 14px}dialog .circle{width:34px;height:34px}
 label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.primary,.tabs{display:block;width:100%;padding:14px;border-radius:14px;background:#202938;margin-top:6px;font-size:16px;color:white}
@@ -37,7 +38,7 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 <body>
 <main class="mx-auto">
 <header>
-<button class="pair" id="profile"><span id="avatar" class="circle">Г</span><span><b id="name">Гость</b><span class="status">Virtual Simulator</span></span></button>
+<button class="pair" id="profile"><span id="avatar" class="circle">O</span><b id="name">@OTKAT_A</b></button>
 <button id="eye" class="circle" aria-label="Скрыть суммы"></button>
 </header>
 <section class="hero">
@@ -53,7 +54,7 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 <section class="panel" id="assets"></section>
 <div class="line"><h2>Операции</h2><button id="more" class="link">Все</button></div>
 <section class="panel" id="history"></section>
-<footer>Игровой симулятор · Все суммы и курсы вымышлены</footer>
+<footer>Игровой симулятор · Все суммы и курсы вымышлены<span class="status">Virtual Simulator</span></footer>
 </main>
 <dialog id="sheet" aria-labelledby="heading">
 <div class="line"><h2 id="heading"></h2><button id="close" class="circle" aria-label="Закрыть"><i data-lucide="x">×</i></button></div>
@@ -183,8 +184,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   tg=window.Telegram?.WebApp;
   if(tg){window.Telegram.WebApp.ready();window.Telegram.WebApp.expand()}
   const user=tg?.initDataUnsafe?.user;
-  const name=[user?.first_name,user?.last_name].filter(Boolean).join(' ')||user?.username||'Гость';
-  $('name').textContent=name;$('avatar').textContent=Array.from(name)[0];
+  const name=[user?.first_name,user?.last_name].filter(Boolean).join(' ')||user?.username||'@OTKAT_A';
+  $('name').textContent=name;$('avatar').textContent=Array.from(name.replace(/^@/,''))[0]||'O';
   if(user?.photo_url?.startsWith('https://')){
     const img=new Image();img.alt='';img.referrerPolicy='no-referrer';
     img.onload=()=>$('avatar').replaceChildren(img);img.src=user.photo_url;
