@@ -176,7 +176,7 @@ function render(){
   $('total').style.fontSize='';
   for(let size=40;$('total').scrollWidth>$('total').parentElement.clientWidth-20 && size>=18;size-=2)$('total').style.fontSize=size+'px';
   $('equiv').innerHTML='≈ '+(quote?mask(fmt(sum()/rates[state.unit],2,2)):'—')+' '+coins[state.unit]+' <i data-lucide="chevrons-up-down" width="15" height="15">↕</i>';
-  $('assets').innerHTML=order.map(i=>`
+  $('assets').innerHTML=order.filter(i=>i!==USD).map(i=>`
     <div class="row"><span class="circle coin" style="background:${colors[i]}">${i===1||i===2?'<svg width="26" viewBox="0 0 24 24">'+logos[i]+'</svg>':logos[i]}</span>
     <div class="info"><b>${names[i]}</b>${priceLabel(i)}</div>${spark(i)}
     <div class="right"><b>${money(state.balances[i],i)}</b><small>${i===USD?'USD':money(state.balances[i]*rates[i],USD)}</small></div></div>`).join('');
