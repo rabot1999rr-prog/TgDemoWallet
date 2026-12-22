@@ -19,7 +19,6 @@ button,input,select{font:inherit;color:inherit;border:0;background:none;padding:
 small,.sub{display:block;color:#939fb3;font-size:12px;margin-top:4px}.status{color:#83baff;font-size:12px}.status:before{content:'';display:inline-block;width:6px;height:6px;background:#55a6ff;border-radius:50%;margin-right:6px;vertical-align:2px}
 .hero{position:relative;isolation:isolate;overflow:hidden;border-radius:26px;text-align:center;padding:24px 0 21px;background:radial-gradient(ellipse at 50% 130%,#174ea2,transparent 73%),linear-gradient(155deg,#172d50,#101929 62%);border:1px solid #ffffff0e}
 #waves{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
-#title{display:inline-flex;gap:7px;align-items:center;color:#bbcdea;font-size:14px}
 #total{display:block;font-size:clamp(30px,9vw,44px);font-weight:700;letter-spacing:-.045em;margin:6px auto;white-space:nowrap}
 #equiv{display:inline-flex;align-items:center;gap:6px;color:#c6dcff;font-size:14px}
 .actions{justify-content:space-evenly;margin-top:26px}.actions button{width:30%;font-size:13px;font-weight:600}.actions .circle{margin:0 auto 9px;width:54px;height:54px;background:linear-gradient(155deg,#49adff,#1674fa);box-shadow:inset 0 1px #ffffff40,0 5px 18px #006bff33;font-size:26px}
@@ -43,7 +42,6 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 </header>
 <section class="hero">
 <svg id="waves" viewBox="0 0 460 270" preserveAspectRatio="none" aria-hidden="true"></svg>
-<button id="title"><i data-lucide="wallet" class="w-4 h-4"></i>Игровой баланс</button>
 <button id="total"></button><button id="equiv"></button>
 <div class="actions">
 <button data-mode="add"><span class="circle"><i data-lucide="plus">+</i></span>Пополнить</button>
@@ -169,14 +167,14 @@ $('form').onsubmit=e=>{
   if(next.reduce((s,n,k)=>s+n*rates[k],0)>9e12)return fail('Максимальный баланс — 9 трлн ₽');
   state.balances=next;
   if(mode!=='set')state.log.unshift(t);
-  $('sheet').close();toast(mode==='set'?'Игровой баланс обновлён':'Демооперация добавлена');save();render();
+  $('sheet').close();toast(mode==='set'?'Баланс обновлён':'Демооперация добавлена');save();render();
   try{tg?.HapticFeedback?.impactOccurred('medium')}catch{}
 };
 document.addEventListener('click',e=>{
   const m=e.target.closest('[data-mode]')?.dataset.mode;
   if(m)openMode(m);
 });
-$('profile').onclick=$('title').onclick=()=>openMode('set');
+$('profile').onclick=()=>openMode('set');
 $('close').onclick=()=>$('sheet').close();
 $('eye').onclick=()=>{state.hidden=!state.hidden;save();render()};
 $('total').onclick=$('equiv').onclick=()=>{state.unit=3-state.unit;save();render()};
