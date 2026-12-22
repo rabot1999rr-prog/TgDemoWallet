@@ -26,6 +26,9 @@ h2,.heading{font-size:19px;font-weight:700;letter-spacing:-.03em;margin:0}.line{
 .panel,dialog{background:#131821;border-radius:21px}.panel{padding:0 15px}.row{gap:11px;padding:15px 0;min-height:73px}.row+.row{border-top:1px solid #ffffff0d}.right{text-align:right;margin-left:auto;max-width:48%;overflow-wrap:anywhere}.info{flex:1;min-width:0;overflow-wrap:anywhere}.row b{font-size:14px;font-weight:600}.chart{width:22%;height:36px;flex:none}.positive{color:#43d7a4}.negative{color:#ff7388}.tx{background:#202d40;color:#79b7ff}.comment{white-space:pre-wrap;color:#c0cada}.coin{font-size:24px;font-weight:700}
 footer{text-align:center;font-size:12px;color:#909caf;margin-top:20px}
 footer .status{display:block;margin-top:8px}
+#assets .info{min-width:92px}
+#assets .right{flex:1.3;min-width:0}
+@media(max-width:350px){#assets .chart{width:12%}#assets .info{min-width:78px}#assets small{font-size:10px}}
 dialog{width:min(100%,490px);padding:20px 20px calc(24px + env(safe-area-inset-bottom));margin:auto auto 0;border:1px solid #ffffff12;border-radius:26px 26px 0 0;color:inherit;max-height:90dvh}
 dialog::backdrop{background:#03060bc9;backdrop-filter:blur(5px)}dialog .line{margin:0 0 14px}dialog .circle{width:34px;height:34px}
 label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.primary,.tabs{display:block;width:100%;padding:14px;border-radius:14px;background:#202938;margin-top:6px;font-size:16px;color:white}
@@ -50,11 +53,12 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 <button data-mode="swap"><span class="circle"><i data-lucide="arrow-left-right">⇄</i></span>Обменять</button>
 </div>
 </section>
-<div class="line"><h2>Активы</h2><span class="sub">Динамика за 24 ч</span></div>
+<div class="line"><h2>Активы</h2><span class="sub">Курс в ₽ · 24 ч</span></div>
 <section class="panel" id="assets"></section>
+<button id="market" class="sub" style="margin:10px auto 0;min-height:30px">Загружаем курсы…</button>
 <div class="line"><h2>Операции</h2><button id="more" class="link">Все</button></div>
 <section class="panel" id="history"></section>
-<footer>Игровой симулятор · Все суммы и курсы вымышлены<span class="status">Virtual Simulator</span></footer>
+<footer>Игровой симулятор · Все средства виртуальные<span class="status">Virtual Simulator</span></footer>
 </main>
 <dialog id="sheet" aria-labelledby="heading">
 <div class="line"><h2 id="heading"></h2><button id="close" class="circle" aria-label="Закрыть"><i data-lucide="x">×</i></button></div>
@@ -66,11 +70,70 @@ label{display:block;color:#bac5d7;font-size:13px;margin-top:15px}input,select,.p
 'use strict';
 const $=id=>document.getElementById(id);
 const coins=['₽','USDT','TON','BTC'], names=['Рубль','USDT','TON','Bitcoin'];
-const rates=[1,90,450,9000000], digits=[2,6,6,8];
+let rates=[1,NaN,NaN,NaN];
+const digits=[2,6,6,8];
 const colors=['#7868ef','#20b38e','#129ced','#ff9418'];
 const logos=['₽','<path fill="white" d="M4 4h16v4h-6v8h-4V8H4zM10 16h4v6h-4z"/><ellipse cx="12" cy="13" rx="11" ry="2.5" fill="none" stroke="white"/>','<path d="M3 4h18q2 0 1 2L13 21q-1 1-2 0L2 6Q1 4 3 4M12 4v17" stroke="white" stroke-width="2" fill="none"/>','₿'];
-const charts=['23 22 17 20 15 16 10 14 13 19 16 17 10 12 6 9 4','25 20 21 16 18 11 14 9 15 19 14 15 10 12 6 8 3','8 12 6 9 8 15 12 17 13 19 23 18 20 16 23 26 22','26 20 23 13 18 17 11 15 9 6 13 11 15 8 10 4 6'];
-const changes=['+0,24%','+0,08%','−2,31%','+3,76%'];
+
+const quoteKey='TgDemoWallet:quotes:1';
+const ids=['tether','the-open-network','bitcoin'];
+let quote,busy=false,offline=false;
+const validPrice=n=>Number.isFinite(n)&&n>0;
+function applyQuote(q){
+  if(!q||!['CoinGecko','Coinbase'].includes(q.source)||!validPrice(q.time)||q.time>Date.now()+300000||
+    q.items?.length!==3||!q.items.every(a=>validPrice(a.price)))throw Error('Invalid quote');
+  if(quote&&quote.time>q.time)return;
+  quote=q;
+  rates=[1,...q.items.map(a=>a.price)];
+}
+async function request(url){
+  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8500);
+  try{
+    const res=await fetch(url,{signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+    if(!res.ok)throw Error(res.status);
+    return await res.json();
+  }finally{clearTimeout(timeout)}
+}
+async function refresh(){
+  if(busy)return;
+  busy=true;
+  $('market').textContent='Обновляем курсы…';
+  try{
+    try{
+      const data=await request('https://api.coingecko.com/api/v3/coins/markets?vs_currency=rub&ids=tether,the-open-network,bitcoin&sparkline=true');
+      const rows=ids.map(id=>data.find(a=>a.id===id));
+      const time=Math.min(...rows.map(a=>Date.parse(a.last_updated)));
+      if(Date.now()-time>900000)throw Error('Stale');
+      applyQuote({time,source:'CoinGecko',items:rows.map(a=>({
+        price:a.current_price,change:a.price_change_percentage_24h,
+        chart:a.sparkline_in_7d?.price?.slice(-24)
+      }))});
+    }catch{
+      const {data}=await request('https://api.coinbase.com/v2/exchange-rates?currency=RUB');
+      if(data.currency!=='RUB')throw Error('Currency');
+      applyQuote({time:Date.now(),source:'Coinbase',items:coins.slice(1).map(c=>({price:1/Number(data.rates[c])}))});
+    }
+    offline=false;
+    try{localStorage.setItem(quoteKey,JSON.stringify(quote))}catch{}
+  }catch{offline=true}
+  finally{
+    busy=false;render();
+    if($('sheet').open&&mode==='swap')preview();
+  }
+}
+function marketStatus(){
+  if(!quote)return offline?'Курсы недоступны · Повторить ↻':'Загружаем курсы…';
+  const date=new Date(quote.time).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  return (offline||Date.now()-quote.time>900000?'Сохранено · ':'')+quote.source+' · '+date+' ↻'+
+    (quote.items.some(a=>a.chart?.length)?' · Графики в USD':'');
+}
+function priceLabel(i){
+  if(!i)return '<small>Базовая валюта</small>';
+  const a=quote?.items[i-1];
+  if(!a)return '<small>—</small>';
+  const change=Number.isFinite(a.change)?'<small class="'+(a.change<0?'negative':'positive')+'">'+(a.change>0?'+':'')+fmt(a.change,2,2)+'%</small>':'';
+  return '<small style="white-space:nowrap">'+fmt(a.price,2)+' ₽</small>'+change;
+}
 let state,key,tg,expanded=false,mode,timer;
 function initial(){
   const now=Date.now();
@@ -82,9 +145,9 @@ function initial(){
   ]};
 }
 const fmt=(n,d=2,min=0)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:min});
-const sum=()=>state.balances.reduce((s,n,i)=>s+n*rates[i],0);
+const sum=()=>state.balances.reduce((s,n,i)=>s+(n?n*rates[i]:0),0);
 const mask=s=>state.hidden?'•••••':s;
-const money=(n,i)=>mask(fmt(n,digits[i])+' '+coins[i]);
+const money=(n,i)=>Number.isFinite(n)?mask(fmt(n,digits[i])+' '+coins[i]):'—';
 const escapeText=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function toast(s){clearTimeout(timer);$('notice').textContent=s;timer=setTimeout(()=>$('notice').textContent='',3200)}
 function save(){
@@ -92,21 +155,25 @@ function save(){
   catch{toast('Хранилище недоступно. Изменения действуют до перезагрузки.')}
 }
 function spark(i){
-  const c=i===2?'#ff7388':'#43d7a4';
-  const points=charts[i].split(' ').map((v,k)=>k*6+','+v).join(' ');
+  const values=quote?.items[i-1]?.chart;
+  if(!Array.isArray(values)||values.length<2||!values.every(validPrice))return '';
+  const c=values.at(-1)<values[0]?'#ff7388':'#43d7a4';
+  const min=Math.min(...values),span=Math.max(...values)-min;
+  const points=values.map((v,k)=>96*k/(values.length-1)+','+(span?30-26*(v-min)/span:17)).join(' ');
   return `<svg class="chart" viewBox="0 0 96 34" aria-hidden="true"><defs><linearGradient id="g${i}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><polygon points="0,34 ${points} 96,34" fill="url(#g${i})"/><polyline points="${points}" fill="none" stroke="${c}" stroke-linejoin="round" stroke-width="2"/></svg>`;
 }
 function render(){
   $('eye').innerHTML=state.hidden?'<i data-lucide="eye-off">◌</i>':'<i data-lucide="eye">◉</i>';
   $('eye').ariaLabel=state.hidden?'Показать суммы':'Скрыть суммы';
-  $('total').textContent=mask(fmt(sum(),2,2)+' ₽');
+  $('total').textContent=Number.isFinite(sum())?mask(fmt(sum(),2,2)+' ₽'):'— ₽';
   $('total').style.fontSize='';
   for(let size=40;$('total').scrollWidth>$('total').parentElement.clientWidth-20 && size>=18;size-=2)$('total').style.fontSize=size+'px';
-  $('equiv').innerHTML='≈ '+mask(fmt(sum()/rates[state.unit],2,2))+' '+coins[state.unit]+' <i data-lucide="chevrons-up-down" width="15" height="15">↕</i>';
+  $('equiv').innerHTML='≈ '+(quote?mask(fmt(sum()/rates[state.unit],2,2)):'—')+' '+coins[state.unit]+' <i data-lucide="chevrons-up-down" width="15" height="15">↕</i>';
   $('assets').innerHTML=state.balances.map((n,i)=>`
     <div class="row"><span class="circle coin" style="background:${colors[i]}">${i===1||i===2?'<svg width="26" viewBox="0 0 24 24">'+logos[i]+'</svg>':logos[i]}</span>
-    <div class="info"><b>${names[i]}</b><small class="${i===2?'negative':'positive'}">${changes[i]}</small></div>${spark(i)}
+    <div class="info"><b>${names[i]}</b>${priceLabel(i)}</div>${spark(i)}
     <div class="right"><b>${money(n,i)}</b><small>${i?money(n*rates[i],0):'RUB'}</small></div></div>`).join('');
+  if(!busy)$('market').textContent=marketStatus();
   $('more').hidden=state.log.length<=3;
   $('more').textContent=expanded?'Свернуть':'Все ('+state.log.length+')';
   $('history').innerHTML=state.log.slice(0,expanded?undefined:3).map(t=>{
@@ -142,7 +209,7 @@ function preview(){
   const i=Number($('from')?.value||0),j=Number($('to')?.value||0);
   $('error').textContent='';
   $('hint').textContent=mode==='set'?'Сумма будет записана в рублях. Остатки всех криптовалют обнулятся.':
-    mode==='swap'?'Доступно '+money(state.balances[i],i)+' · Получите '+money(round((Number(readAmount())||0)*rates[i]/rates[j],j),j):
+    mode==='swap'?!quote?'Для обмена нужны курсы. Обновите их в разделе «Активы».':(offline?'Сохранённый курс · ':'')+'1 '+coins[i]+' ≈ '+fmt(rates[i]/rates[j],8)+' '+coins[j]+' · Доступно '+money(state.balances[i],i)+' · Получите '+money(round((Number(readAmount())||0)*rates[i]/rates[j],j),j):
     mode==='send'?'Доступно '+money(state.balances[i],i):'';
 }
 $('form').oninput=preview;
@@ -151,6 +218,7 @@ $('form').onsubmit=e=>{
   const i=Number($('from')?.value||0),j=Number($('to')?.value||0),raw=readAmount(),amount=Number(raw);
   const who=$('who')?.value.trim(),note=$('note')?.value.trim();
   const fail=s=>$('error').textContent=s;
+  if(mode==='swap'&&(!quote||Date.now()-quote.time>900000))return fail('Обновите курсы в разделе «Активы»');
   if($('who')&&!who)return fail('Введите имя');
   if(!/^\d+(\.\d+)?$/.test(raw)||!Number.isFinite(amount)||(!amount&&mode!=='set'))return fail('Проверьте сумму');
   if(round(amount,i)!==amount)return fail('Допустимо знаков после запятой — '+digits[i]);
@@ -165,7 +233,7 @@ $('form').onsubmit=e=>{
       next[j]=round(next[j]+t.out,j);
     }
   }else next[i]=round(next[i]+amount,i);
-  if(next.reduce((s,n,k)=>s+n*rates[k],0)>9e12)return fail('Максимальный баланс — 9 трлн ₽');
+  if(next.some(n=>n>9e12)||next.reduce((s,n,k)=>s+(n?n*rates[k]:0),0)>9e12)return fail('Максимальный баланс — 9 трлн ₽');
   state.balances=next;
   if(mode!=='set')state.log.unshift(t);
   $('sheet').close();toast(mode==='set'?'Баланс обновлён':'Демооперация добавлена');save();render();
@@ -194,7 +262,13 @@ window.addEventListener('DOMContentLoaded',()=>{
   try{state=JSON.parse(localStorage.getItem(key))}catch{}
   if(!state||!Array.isArray(state.balances)||!Array.isArray(state.log)){state=initial();save()}
   $('waves').innerHTML=Array.from({length:32},(_,k)=>`<path d="M-10 ${85+3*k} C120 ${86+5*k} 134 ${315-k} 260 ${214-k} S399 ${62+4*k} 480 ${70+2*k}" fill="none" stroke="#438fff" stroke-width=".8" opacity="${.09+k*.006}"/>`).join('');
+  try{applyQuote(JSON.parse(localStorage.getItem(quoteKey)))}catch{}
   render();
+  $('market').onclick=refresh;
+  refresh();
+  setInterval(()=>{if(!document.hidden)refresh()},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!quote||Date.now()-quote.time>60000))refresh()});
+  window.addEventListener('online',refresh);
 });
 </script>
 </body>
